@@ -15,7 +15,7 @@ The freestanding C entry validates the Multiboot handoff and writes diagnostics 
 
 This is discovery only. The parser does not sort regions, reconcile overlaps, or allocate frames. A future allocator must handle those questions and exclude the kernel, boot data, and other reserved extents. The QEMU test adds an `isa-debug-exit` device at port `0xf4`; this is test instrumentation, not a Baker hardware service.
 
-The linker places the kernel at physical address `0x100000`. The Multiboot header is the first loaded section so it remains within the required first 8192 file bytes. Kernel code has no hosted libc, dynamic loader, heap, threads, interrupts, or runtime services.
+The linker places the kernel at physical address `0x100000`. The Multiboot header is the first loaded section so it remains within the required first 8192 file bytes. Kernel code has no hosted libc, dynamic loader, heap, threads, interrupts, or runtime services. Every kernel object is compiled with explicit `-march=x86-64`; relying on a distribution compiler's default ISA level can emit instructions unsupported by QEMU's `qemu64` CPU.
 
 ### Current trust and memory boundaries
 

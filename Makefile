@@ -8,7 +8,7 @@ BOOT_KERNEL = $(BUILD_DIR)/baker-kernel.multiboot.elf
 HOST_TEST = $(BUILD_DIR)/test-multiboot
 OBJECTS = $(BUILD_DIR)/boot.o $(BUILD_DIR)/main.o $(BUILD_DIR)/multiboot.o
 
-COMMON_FLAGS = -ffreestanding -fno-stack-protector -fno-stack-check -fno-pie \
+COMMON_FLAGS = -march=x86-64 -ffreestanding -fno-stack-protector -fno-stack-check -fno-pie \
 	-fno-pic -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-ident \
 	-mno-red-zone -mno-mmx -mno-sse -mno-sse2 -O2 -g3
 WARNINGS = -Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion \
