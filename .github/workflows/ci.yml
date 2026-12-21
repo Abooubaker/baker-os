@@ -1,0 +1,17 @@
+name: kernel-check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  qemu-boot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build and emulator tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc binutils make qemu-system-x86
+      - name: Build, analyze, and boot-test
+        run: make clean check analyze
+      - name: Report kernel size
+        run: make report
