@@ -1,6 +1,6 @@
 # Architecture
 
-## Implemented: milestone 0
+## Implemented: early boot and memory-map discovery
 
 Baker currently consists of a single early-boot kernel linked as ELF64 for GDB, then converted without changing loaded addresses or bytes to an ELF32 Multiboot container for QEMU. QEMU's Multiboot loader requires that 32-bit container and enters `_start` in 32-bit protected mode. The bootstrap:
 
@@ -11,7 +11,9 @@ Baker currently consists of a single early-boot kernel linked as ELF64 for GDB, 
 5. Enables PAE and IA32_EFER.LME, activates paging, loads a 64-bit GDT, and far-jumps to long mode.
 6. Establishes a 16 KiB stack and calls `kernel_main(magic, info)` using the System V x86_64 ABI.
 
-The freestanding C entry validates the Multiboot handoff and writes a fixed diagnostic sequence through the 16550-compatible COM1 UART at I/O port `0x3f8`. The QEMU test adds an `isa-debug-exit` device at port `0xf4`; this is test instrumentation, not a Baker hardware service.
+The freestanding C entry validates the Multiboot handoff and writes diagnostics through the 16550-compatible COM1 UART at I/O port `0x3f8`. Before dereferencing boot data, it checks that the information structure and memory-map byte range lie inside the initial 1 GiB identity map. The parser then bounds every variable-sized entry against the supplied map length, decodes little-endian fields without alignment assumptions, and rejects empty regions and `base + length` overflow. Each reported region is classified as usable only when its Multiboot type is 1; all other types remain reserved. Hosted unit tests cover malformed inputs without adding a hosted dependency to the kernel.
+
+This is discovery only. The parser does not sort regions, reconcile overlaps, or allocate frames. A future allocator must handle those questions and exclude the kernel, boot data, and other reserved extents. The QEMU test adds an `isa-debug-exit` device at port `0xf4`; this is test instrumentation, not a Baker hardware service.
 
 The linker places the kernel at physical address `0x100000`. The Multiboot header is the first loaded section so it remains within the required first 8192 file bytes. Kernel code has no hosted libc, dynamic loader, heap, threads, interrupts, or runtime services.
 
@@ -34,7 +36,7 @@ No public stable ABI exists yet. Interfaces will be introduced only with an impl
 
 ## Incremental order
 
-Correct physical-memory discovery, ownership tracking, interrupt handling, and accounting must precede scheduling policy. A basic deterministic scheduler and measurements must precede THE DECIDER. Foreign-kernel execution requires a separate feasibility gate and an owner-approved hardware-isolation architecture; milestone 0 implements none of it.
+Correct physical-memory discovery, ownership tracking, interrupt handling, and accounting must precede scheduling policy. A basic deterministic scheduler and measurements must precede THE DECIDER. Foreign-kernel execution requires a separate feasibility gate and an owner-approved hardware-isolation architecture; the implemented boot milestones contain none of it.
 
 ## Size budget
 

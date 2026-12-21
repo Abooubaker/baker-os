@@ -1,10 +1,12 @@
 CC = gcc
+HOSTCC = gcc
 OBJCOPY = objcopy
 QEMU = qemu-system-x86_64
 BUILD_DIR = build
 KERNEL = $(BUILD_DIR)/baker-kernel.elf
 BOOT_KERNEL = $(BUILD_DIR)/baker-kernel.multiboot.elf
-OBJECTS = $(BUILD_DIR)/boot.o $(BUILD_DIR)/main.o
+HOST_TEST = $(BUILD_DIR)/test-multiboot
+OBJECTS = $(BUILD_DIR)/boot.o $(BUILD_DIR)/main.o $(BUILD_DIR)/multiboot.o
 
 COMMON_FLAGS = -ffreestanding -fno-stack-protector -fno-stack-check -fno-pie \
 	-fno-pic -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-ident \
@@ -13,6 +15,7 @@ WARNINGS = -Wall -Wextra -Werror -Wpedantic -Wshadow -Wconversion \
 	-Wsign-conversion -Wstrict-prototypes -Wmissing-prototypes -Wcast-align \
 	-Wwrite-strings
 CFLAGS = -std=c11 -m64 $(COMMON_FLAGS) $(WARNINGS)
+HOST_CFLAGS = -std=c11 -O2 -g -Ikernel $(WARNINGS)
 ASFLAGS = -m64 $(COMMON_FLAGS)
 LDFLAGS = -m64 -nostdlib -no-pie -Wl,--build-id=none \
 	-Wl,-z,max-page-size=0x1000 -Wl,-T,linker.ld
@@ -30,17 +33,25 @@ $(BOOT_KERNEL): $(KERNEL)
 $(BUILD_DIR)/boot.o: arch/x86_64/boot.S | $(BUILD_DIR)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/main.o: kernel/main.c | $(BUILD_DIR)
+$(BUILD_DIR)/main.o: kernel/main.c kernel/multiboot.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/multiboot.o: kernel/multiboot.c kernel/multiboot.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(HOST_TEST): tests/test_multiboot.c kernel/multiboot.c kernel/multiboot.h | $(BUILD_DIR)
+	$(HOSTCC) $(HOST_CFLAGS) tests/test_multiboot.c kernel/multiboot.c -o $@
 
 $(BUILD_DIR):
 	mkdir -p $@
 
-check: $(BOOT_KERNEL)
+check: $(BOOT_KERNEL) $(HOST_TEST)
+	./$(HOST_TEST)
 	./tests/boot.sh $(BOOT_KERNEL) $(KERNEL)
 
 analyze: | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -fanalyzer -c kernel/main.c -o $(BUILD_DIR)/main-analyzer.o
+	$(CC) $(CFLAGS) -fanalyzer -c kernel/multiboot.c -o $(BUILD_DIR)/multiboot-analyzer.o
 	$(CC) $(ASFLAGS) -c arch/x86_64/boot.S -o $(BUILD_DIR)/boot-analyzer.o
 
 report: $(BOOT_KERNEL)

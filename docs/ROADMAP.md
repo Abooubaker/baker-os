@@ -2,20 +2,20 @@
 
 The order is evidence-driven. Later entries are research goals, not scheduled compatibility promises.
 
-## Milestone 0 — early boot
+## Milestone 0 — early boot (completed)
 
 - Freestanding C11 build with strict warnings and no hosted runtime.
-- Multiboot v1 ELF64 image loaded directly by QEMU.
+- ELF64 debugging image and ELF32 Multiboot container loaded by QEMU.
 - 32-bit bootstrap to x86_64 long mode with initial page tables and stack.
 - COM1 diagnostics and an automated QEMU exit/marker check.
 - 1 MiB file budget and section-size reporting.
 
-## Milestone 1 — physical memory foundation
+## Milestone 1 — physical memory foundation (in progress)
 
-- Parse and validate the Multiboot memory map with bounded, overflow-safe code.
-- Print a testable inventory of usable and reserved physical regions.
-- Add a small physical frame allocator with ownership tracking and host-side/unit or guest self-tests.
-- Replace unrestricted early mappings deliberately; document memory protections still missing.
+- [x] Parse and validate the Multiboot memory map with bounded, overflow-safe code.
+- [x] Print a testable inventory of usable and reserved physical regions.
+- [ ] Add a small physical frame allocator with ownership tracking and host-side/unit or guest self-tests.
+- [ ] Replace unrestricted early mappings deliberately; document memory protections still missing.
 
 ## Milestone 2 — processor and interrupt foundation
 

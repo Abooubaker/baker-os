@@ -78,4 +78,14 @@ grep -q '^mode: x86_64 long mode' "$log" || {
     exit 1
 }
 
-echo "PASS: Multiboot kernel ($file_size bytes) reached C in x86_64 long mode under QEMU"
+grep -q '^memory map: valid' "$log" || {
+    echo 'FAIL: validated Multiboot memory map missing from COM1 output' >&2
+    exit 1
+}
+
+grep -q ' usable' "$log" || {
+    echo 'FAIL: memory map contains no reported usable region' >&2
+    exit 1
+}
+
+echo "PASS: Multiboot kernel ($file_size bytes) reached C and validated its memory map"

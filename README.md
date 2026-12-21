@@ -6,7 +6,7 @@ The kernel is written in freestanding C11, with assembly only for processor setu
 
 ## Current status
 
-**Milestone 0: early boot.** The kernel contains a Multiboot entry point, a 32-bit to 64-bit long-mode transition, initial identity-mapped page tables, a stack, and a freestanding C entry point that writes diagnostics to COM1. It does not yet contain a shell, memory allocator, interrupt driver, scheduler, virtual machine support, or foreign-kernel integration.
+**Milestone 1a: early boot and memory discovery.** The kernel contains a Multiboot entry point, a 32-bit to 64-bit long-mode transition, initial identity-mapped page tables, a stack, and freestanding C diagnostics on COM1. It validates and prints the Multiboot physical-memory map using bounded, overflow-safe parsing. It does not yet contain a shell, memory allocator, interrupt driver, scheduler, virtual machine support, or foreign-kernel integration.
 
 The multi-kernel objective is a research direction, not a compatibility claim. See [docs/FEASIBILITY.md](docs/FEASIBILITY.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -21,21 +21,23 @@ Requirements:
 
 ```sh
 make                 # Build the ELF64 debug image and ELF32 Multiboot image
-make check           # ELF checks, size budget, and an actual QEMU boot test
+make check           # Parser unit tests, ELF/size checks, and a QEMU boot test
 make analyze         # GCC static analysis with strict warnings
 make report          # Section sizes, file size, and resident kernel span
 make run             # Boot once in QEMU and exit through isa-debug-exit
 make clean
 ```
 
-The test uses QEMU's TCG accelerator, so hardware virtualization is not required. The guest reports success through the `isa-debug-exit` test device; the host-side script validates both the serial marker and QEMU's exit status.
+Host unit tests exercise valid, extended, truncated, malformed, and overflowing Multiboot entries. QEMU uses the TCG accelerator, so hardware virtualization is not required. The guest reports success through the `isa-debug-exit` test device; the host-side script validates the serial memory-map report, success marker, and QEMU exit status.
 
 ## Source layout
 
 - `arch/x86_64/boot.S`: Multiboot header, bootstrap, paging, and long-mode entry.
 - `kernel/main.c`: freestanding C entry and minimal COM1 diagnostics.
+- `kernel/multiboot.c`, `kernel/multiboot.h`: bounded Multiboot memory-map decoding.
 - `linker.ld`: physical load layout and kernel boundary symbols.
-- `tests/boot.sh`: host-side build-artifact and QEMU boot verification.
+- `tests/test_multiboot.c`: hosted unit tests for the freestanding parser.
+- `tests/boot.sh`: build-artifact and QEMU boot verification.
 
 ## Project documents
 
