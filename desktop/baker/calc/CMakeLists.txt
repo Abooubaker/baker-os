@@ -39,4 +39,15 @@ install(FILES share/bakercalc.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/appli
 install(FILES share/bakercalc.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/bakercalc)
 install(FILES engine.cjs package.json package-lock.json DESTINATION lib/bakercalc)
-install(DIRECTORY node_modules DESTINATION lib/bakercalc)
+# Ship the upstream standalone builds instead of thousands of development files.
+install(FILES node_modules/mathjs/lib/browser/math.js
+        DESTINATION lib/bakercalc/node_modules/mathjs RENAME index.js)
+install(FILES node_modules/jstat/dist/jstat.min.js
+        DESTINATION lib/bakercalc/node_modules/jstat RENAME index.js)
+file(GLOB dependency_notices node_modules/*/LICENSE* node_modules/*/LICENCE* node_modules/*/NOTICE*)
+foreach(notice IN LISTS dependency_notices)
+  get_filename_component(folder "${notice}" DIRECTORY)
+  get_filename_component(dependency "${folder}" NAME)
+  install(FILES "${notice}" DESTINATION share/licenses/bakercalc/${dependency})
+endforeach()
+install(FILES node_modules/mathjs/lib/browser/math.js.LICENSE.txt DESTINATION share/licenses/bakercalc/mathjs)

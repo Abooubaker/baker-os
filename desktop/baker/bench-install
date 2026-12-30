@@ -1,0 +1,46 @@
+#!/usr/bin/python
+"""Time local installation into isolated Arch roots. Never modifies the host database."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from subprocess import run, DEVNULL
+from statistics import median
+from time import perf_counter
+import os
+import sys
+
+if not os.getuid() or len(sys.argv)<2:
+    sys.exit('Run as a regular user with one or more local Baker packages.')
+
+for arg in sys.argv[1:]:
+    package = Path(arg).resolve(strict=True)
+    samples=[]
+    for i in range(5):
+        with TemporaryDirectory() as temp:
+            tmp=Path(temp)
+            for folder in ['root','db','cache','hooks']:
+                (tmp/folder).mkdir()
+            conf=tmp/'pacman.conf'
+            conf.write_text('[options]\nArchitecture = auto\nLocalFileSigLevel = Optional\n')
+            cmd=['fakeroot','pacman','-Udd','--noscriptlet','--noconfirm','--config',conf,
+                 '--root',tmp/'root','--dbpath',tmp/'db','--cachedir',tmp/'cache',
+                 '--hookdir',tmp/'hooks','--logfile',tmp/'log',package]
+            with (tmp/'errors').open('w') as errors:
+                start=perf_counter()
+                result=run(cmd, stdout=DEVNULL,stderr=errors)
+                elapsed=perf_counter()-start
+            if result.returncode:
+                sys.exit((tmp/'errors').read_text())
+            profile=tmp/'root/usr/bin/baker-profile'
+            start=perf_counter()
+            run([profile,'--stage',tmp/'home'],check=True)
+            stage=perf_counter()-start
+            samples.append((elapsed,stage))
+            assert (tmp/'home/.config/omarchy/shell.json').is_file()
+            if i==0:
+                env=dict(os.environ, HOME=str(tmp/'home'),QT_QPA_PLATFORM='offscreen',
+                         OMARCHY_LOOK_SCREENSHOT=str(tmp/'window.png'))
+                run([tmp/'root/usr/bin/bakercalc'],env=env,timeout=15,check=True)
+                assert (tmp/'window.png').stat().st_size>0
+    print(package.name,package.stat().st_size,'bytes')
+    print('Median of 5 isolated runs: %.1f ms pacman, %.1f ms profile staging' %
+          tuple(median(values)*1000 for values in zip(*samples)))

@@ -18,7 +18,8 @@ baker/baker-palette themes/baker/backgrounds/1-lain.webp --moodle moodle.campus.
 grep -q '#aabbcc' "$tmp/custom/browser/colors.css"
 jq -e '.content_scripts[0].matches|index("https://moodle.campus.example/*")' "$tmp/custom/browser/manifest.json" >/dev/null
 jq -e '.theme.colors.tab_line=="#aabbcc"' "$tmp/custom/firefox/manifest.json" >/dev/null
-bsdtar -xf baker/baker-desktop-0.2.0-2-x86_64.pkg.tar.zst -C "$tmp"
+bsdtar -xf baker/baker-desktop-0.3.0-1-x86_64.pkg.tar.zst -C "$tmp"
+node baker/calc/tests/math.cjs "$tmp/usr/lib/bakercalc/engine.cjs"
 "$tmp/usr/bin/baker-profile" --stage "$tmp/home"
 jq -e '.bar.layout.left==[{"id":"omarchy.workspaces"}] and .bar.layout.right[0].id=="baker-ram" and .dock.visibility=="always" and .plugins[0].id=="baker.dock" and .disabledPlugins==["omarchy.dock"]' "$tmp/home/.config/omarchy/shell.json" >/dev/null
 grep -q 'Hidden=true' "$tmp/home/.local/share/applications/Game Vibes.desktop"
@@ -31,7 +32,7 @@ echo "Baker profile checks passed"
   export PATH="$OMARCHY_PATH/bin:$PATH"
   dock="$XDG_CONFIG_HOME/omarchy/plugins/baker.dock"
   grep -Fq 'mask: Region {}' "$dock/DockWindow.qml"
-  for qml in "$dock"/{DockWindow,AppGrid}.qml; do /usr/lib/qt6/bin/qmlformat "$qml" >/dev/null; done
+  for qml in "$dock"/{DockWindow,AppGrid,Dock,AppLibrary}.qml; do /usr/lib/qt6/bin/qmlformat "$qml" >/dev/null; done
   ! grep -Fq 'AppsSlot {}' "$dock/DockWindow.qml" || exit 1
   grep -Fq '"SUPER + SPACE", "Dock apps", { ipc = "omarchy.dock.apps" }' "$XDG_CONFIG_HOME/hypr/bindings.lua"
   jq -e '.omarchy.clonedFrom=="omarchy.dock"' "$dock/manifest.json" >/dev/null
@@ -89,3 +90,30 @@ cmp logo.txt "$tmp/home/.config/omarchy/branding/screensaver.txt"
 cmp baker/web/icon.png "$tmp/export/browser/icon.png"
 cmp themes/baker/splash/unlock.png "$tmp/export/splash/unlock.png"
 echo 'Baker OS branding checks passed'
+# Exercise the installed command against a disposable home, including a late failure.
+(
+  export HOME="$tmp/recovery" PATH="$tmp/fake:$tmp/usr/bin:$PATH"
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  export OMARCHY_PATH=/usr/share/omarchy
+  mkdir -p "$tmp/fake" "$HOME/.config/"{omarchy,hypr}
+  for cmd in dolphin yazi ghostwriter omarchy-theme-set omarchy-hyprland-window-transparency; do
+    ln -s /usr/bin/true "$tmp/fake/$cmd"
+  done
+  printf '#!/bin/bash\necho "$@" >> "$HOME/.config/mimeapps.list"\n' > "$tmp/fake/xdg-mime"
+  chmod +x "$tmp/fake/xdg-mime"
+  echo 'original' > "$HOME/.config/mimeapps.list"
+  echo '-- my keys' > "$HOME/.config/hypr/bindings.lua"
+  echo '{"idle":{"lock":777},"plugins":[{"id":"custom.example"}]}' > "$HOME/.config/omarchy/shell.json"
+  ln -sf /usr/bin/false "$tmp/fake/omarchy-theme-set"
+  if baker-profile --apply >"$tmp/error" 2>&1; then exit 1; fi
+  grep -q 'Restoring desktop files' "$tmp/error"
+  [[ $(cat "$HOME/.config/mimeapps.list") == original ]]
+  [[ $(cat "$HOME/.config/hypr/bindings.lua") == '-- my keys' ]]
+  [[ ! -e "$HOME/.local/share/applications/folio.desktop" ]]
+  ln -sf /usr/bin/true "$tmp/fake/omarchy-theme-set"
+  baker-profile --apply >/dev/null
+  baker-profile --apply >/dev/null
+  [[ $(grep -c '^-- Baker shortcuts' "$HOME/.config/hypr/bindings.lua") == 1 ]]
+  jq -e '.idle.lock==777 and [.plugins[].id]==["custom.example","baker.dock"]' "$HOME/.config/omarchy/shell.json" >/dev/null
+  echo 'Profile recovery and repeat-install checks passed'
+)

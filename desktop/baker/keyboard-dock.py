@@ -30,6 +30,27 @@ if __name__=="__main__":
     source, dest = map(Path,sys.argv[1:])
     if dest != source:
         shutil.copytree(source,dest)
+        # Service plugins get neither the menu's app index nor the global
+        # shell configuration. Use the matching installed app index locally.
+        for name in ("AppLibrary.qml", "AppSearch.js"):
+            shutil.copy2(source.parents[1] / "services" / name, dest / name)
+        service = dest / "Dock.qml"
+        text = service.read_text()
+        start = text.index("  readonly property var appLibrary:")
+        end = text.index("  readonly property string position:", start)
+        text = text[:start] + """  AppLibrary { id: bakerApps }
+  readonly property var appLibrary: bakerApps
+  property var dockConfig: ({})
+  readonly property var defaultDockConfig: ({})
+  FileView {
+    path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"
+    watchChanges: true
+    preload: true
+    onFileChanged: reload()
+    onLoaded: root.dockConfig = JSON.parse(text()).dock || ({})
+  }
+""" + text[end:]
+        service.write_text(text)
         path = dest / "manifest.json"
         manifest = json.loads(path.read_text())
         manifest.update(id="baker.dock",name="Baker keyboard dock",omarchy={"clonedFrom":"omarchy.dock"})

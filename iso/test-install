@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# All guest storage is disposable. Never accept a disk path from the caller.
+set -euo pipefail
+cd "$(dirname "$0")/../build"
+sha256sum -c baker-os-x86_64.iso.sha256
+work=$(mktemp -d "$PWD/vm.XXXXXXXX")
+echo "Test directory $work"
+cd "$work"
+mkdir tools
+while read -r hash url; do
+  file="../iso-cache/${url##*/}"
+  echo "$hash  $file" | sha256sum --quiet -c -
+  bsdtar xf "$file" -C tools
+done <../../iso/tools.lock
+export LD_LIBRARY_PATH=$PWD/tools/usr/lib PATH=$PWD/tools/usr/bin:$PATH
+cleanup(){
+  if [[ -n ${vm:-} ]]; then
+    kill "$vm" 2>/dev/null || true
+    wait "$vm" || true
+  fi
+  rm -rf disk.qcow2 seed seed.iso key key.pub
+}
+trap cleanup EXIT
+mkdir seed
+ssh-keygen -q -t ed25519 -N '' -f key
+cp key.pub seed/authorized_keys
+password=$(openssl rand -hex 8)
+hash=$(openssl passwd -6 "$password")
+jq -n --arg pass "$password" --arg hash "$hash" \
+  '{encryption_password:$pass,root_enc_password:$hash,users:[{username:"tester",enc_password:$hash,groups:[],sudo:true}]}' >seed/user_credentials.json
+jq --arg pass "$password" '.disk_config.disk_encryption.encryption_password=$pass' ../../iso/test-layout.json >seed/user_configuration.json
+xorriso -as mkisofs -quiet -V CIDATA -R -o seed.iso seed
+qemu-img create -f qcow2 disk.qcow2 40G
+cp /usr/share/edk2/x64/OVMF_VARS.4m.fd vars.fd
+port=$(python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+touch serial.log
+qemu-system-x86_64 -machine q35,accel=kvm -cpu host -m 6G -smp 4 \
+  -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd \
+  -drive if=pflash,format=raw,file=vars.fd -display none -vga std \
+  -serial file:serial.log -monitor unix:monitor,server,nowait \
+  -nic user,model=virtio-net-pci,restrict=on,hostfwd=tcp:127.0.0.1:"$port"-:22 \
+  -drive file=disk.qcow2,if=none,id=os,format=qcow2 -device virtio-blk-pci,drive=os,bootindex=1 \
+  -drive file=../baker-os-x86_64.iso,if=none,id=cd,format=raw,media=cdrom -device ide-cd,drive=cd,bootindex=2 \
+  -drive file=seed.iso,if=none,id=seed,format=raw,readonly=on -device qemu-xhci -device usb-storage,drive=seed &
+vm=$!
+guest(){
+  ssh -F /dev/null -p "$port" -i key -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=2 \
+    -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=known_hosts tester@127.0.0.1 "$@"
+}
+while (( SECONDS < 480 )); do
+  kill -0 "$vm"
+  if [[ -e unlocked ]] && guest true 2>/dev/null; then
+    guest 'set -e
+      pacman -Q baker-os baker-desktop ghostwriter dolphin yazi docker btop
+      grep -qx baker ~/.local/state/omarchy/current/theme.name
+      grep -q "SUPER + SPACE" ~/.config/hypr/bindings.lua
+      grep -q "^text/markdown=org.kde.ghostwriter.desktop" ~/.config/mimeapps.list
+      baker --help >/dev/null
+      if ldd /usr/bin/bakercalc | grep "not found"; then exit 1; fi
+      grep -i "Baker" /var/log/omarchy-install.log | tail -10'
+    sleep 10
+    echo "sendkey meta_l-spc" | socat - UNIX-CONNECT:monitor >/dev/null
+    sleep 3
+    echo "screendump grid.ppm" | socat - UNIX-CONNECT:monitor >/dev/null
+    echo "Installed system verified in ${SECONDS}s including boot and unlock"
+    exit 0
+  fi
+  if grep -aqE 'starting Boot.*"(Limine|Omarchy Boot)"' serial.log && [[ ! -e unlocked ]]; then
+    sleep 10
+    { for ((i=0; i<${#password}; i++)); do
+        echo "sendkey ${password:i:1}"
+        sleep .15
+      done
+      echo 'sendkey ret'
+    } | socat - UNIX-CONNECT:monitor >/dev/null
+    touch unlocked
+  fi
+  sleep 3
+done
+echo "Timed out waiting for the installed guest" >&2
+exit 1

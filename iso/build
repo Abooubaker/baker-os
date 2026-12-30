@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+cache=$PWD/build/iso-cache
+mkdir -p "$cache"
+tmp=$(mktemp -d "$PWD/build/remix.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir -p "$tmp"/{tools,packages,overlay/{baker,hooks}}
+fetch(){
+  local hash=$1 url=$2 file=$cache/${2##*/}
+  if [[ ! -f $file ]]; then
+    curl --fail --location --retry 5 --continue-at - -o "$file.partial" "$url"
+    echo "$hash  $file.partial" | sha256sum -c -
+    mv "$file.partial" "$file"
+  else
+    echo "$hash  $file" | sha256sum -c -
+  fi
+}
+base=$cache/omarchy-4.6.3-x86.iso
+url=https://iso.omarchy.org/${base##*/}
+fetch c96912857727a267c074d984a5a6c86a3aa0665dd790a410ac64c2bc88472272 "$url"
+[[ -s $base.sig ]] || curl -fL "$url.sig" -o "$base.sig"
+gpg --dearmor </usr/share/pacman/keyrings/omarchy.gpg >"$tmp/keys.gpg"
+gpgv --keyring "$tmp/keys.gpg" --status-fd 1 "$base.sig" "$base" > "$tmp/status"
+grep -q '^\[GNUPG:\] VALIDSIG 40DFB630FF42BCFFB047046CF0134EE680CAC571 ' "$tmp/status"
+while read -r hash url; do
+  fetch "$hash" "$url"
+  bsdtar xf "$cache/${url##*/}" -C "$tmp/tools"
+done <iso/tools.lock
+while read -r hash url; do
+  fetch "$hash" "$url"
+  cp "$cache/${url##*/}" "$tmp/packages/"
+done <iso/desktop.lock
+cp "$(cd desktop/baker && makepkg --packagelist)" "$tmp/packages/"
+cp "$(cd build/arch && makepkg --packagelist)" "$tmp/packages/"
+(cd "$tmp/packages" && sha256sum *.pkg.tar.zst) >"$tmp/overlay/baker/baker.sha256"
+export PATH="$tmp/tools/usr/bin:$PATH" LD_LIBRARY_PATH="$tmp/tools/usr/lib"
+boot=/arch/boot/x86_64
+xorriso -osirrox on -indev "$base" \
+  -extract /arch/x86_64/airootfs.sfs "$tmp/live" \
+  -extract "$boot" "$tmp/boot" -end
+chmod u+w "$tmp/boot" "$tmp/boot/"*.img
+unsquashfs -cat "$tmp/live" usr/share/omarchy-iso/orchestrator/main.py >"$tmp/main.py"
+python iso/patch.py "$tmp/main.py" "$tmp/overlay/baker/main.py"
+cp iso/baker.py "$tmp/overlay/baker/"
+install -m755 iso/hook "$tmp/overlay/hooks/baker"
+maps=(-map "$tmp/packages" /baker)
+for kernel in omarchy t2; do
+  name=initramfs-linux-$kernel.img
+  img=$tmp/boot/$name
+  mkdir "$tmp/$kernel"
+  (cd "$tmp/$kernel" && lsinitcpio -x "$img")
+  config=$tmp/$kernel/config
+  grep -q '^LATEHOOKS=".*omarchy_try .*"$' "$config"
+  sed '/^LATEHOOKS=/s/"$/ baker"/' "$config" >"$tmp/overlay/config"
+  truncate -s %512 "$img"
+  (cd "$tmp/overlay" && find . -mindepth 1 | LC_ALL=C sort | cpio --quiet -o -H newc --owner=0:0) >>"$img"
+  maps+=(-map "$img" "$boot/$name")
+done
+out=baker-os-x86_64.iso
+xorriso -abort_on FAILURE -indev "$base" -outdev "$tmp/$out" "${maps[@]}" \
+  -boot_image any replay -volume_date uuid 2026122409395400 -commit -end
+xorriso -indev "$tmp/$out" -report_el_torito plain >"$tmp/boot-report"
+grep 'boot img.*BIOS' "$tmp/boot-report"
+grep 'boot img.*UEFI' "$tmp/boot-report"
+(cd "$tmp" && sha256sum "$out" >"$out.sha256")
+mv "$tmp/$out" "$tmp/$out.sha256" build/
+echo "Built $PWD/build/$out"

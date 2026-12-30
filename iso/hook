@@ -1,0 +1,10 @@
+#!/usr/bin/ash
+run_latehook() {
+    local dest=/new_root/usr/share/omarchy-iso/orchestrator
+    cp /baker/main.py /baker/baker.py "$dest/" &&
+        cp /baker/baker.sha256 /new_root/etc/ &&
+        return 0
+    err "Cannot load Baker OS installer"
+    reboot -f
+    while :; do sleep 1; done
+}

@@ -2,11 +2,17 @@
 
 # Baker OS
 
+## Standalone installer
+
+Build the [experimental x86-64 installer](iso/README.md) with `make iso`. It bundles the C tools and desktop for offline installation. Use `make iso-test` for the disposable QEMU installation test.
+
 ## Desktop
 
 The [Baker OS desktop](desktop/baker/README.md) brings a keyboard-driven dock, a RAM taskbar, wallpaper-based colors and a scientific calculator to Arch Linux with Omarchy. Use **Super + Space** for the app grid and **Super + Alt + Space** for the desktop menu.
 
 The [desktop source](desktop/) is adapted from [Omarchy](https://github.com/omacom/omarchy) at commit `3592a45` under its [original license](desktop/LICENSE). Build the desktop profile from `desktop/baker`. The separate CLI and experimental kernel below build from the repository root.
+
+On an existing x86-64 Omarchy system, run `make desktop-installer` to build the single-file installer. Run `./build/baker-install.run --plan` to check compatibility and see missing packages without applying anything. See the [setup guide](desktop/baker/README.md) for the cache, installation and recovery steps.
 
 ## Arch Linux package
 

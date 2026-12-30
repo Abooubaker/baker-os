@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict')
-const run = require('../engine.cjs')
+const run = require(process.argv[2] || "../engine.cjs")
 const fs = require('node:fs')
 const cases = fs.readFileSync(__dirname+'/../src/Main.qml','utf8').split('\n').filter(line=>line.trim().startsWith('["'))
 assert.equal(cases.length,12)

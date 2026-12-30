@@ -1,6 +1,6 @@
 pkgname=baker-desktop
-pkgver=0.2.0
-pkgrel=2
+pkgver=0.3.0
+pkgrel=1
 pkgdesc='Baker OS engineering desktop profile and scientific calculator for Omarchy'
 arch=(x86_64)
 license=(MIT)
@@ -26,7 +26,7 @@ package() {
   install -Dm644 ../logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/baker-desktop.svg"
   cp ../icon.txt ../logo.txt "$dest/"
   cp -R firefox web "$dest/"
-  cp keyboard-dock.py ../config/omarchy/hooks/theme-set.d/80-baker-colors "$dest/"
+  cp apply-profile.py keyboard-dock.py ../config/omarchy/hooks/theme-set.d/80-baker-colors "$dest/"
   cp ../themes/baker/colors.toml ../config/omarchy/{shell.json,bar/modules/baker-ram.qml} "$dest/"
   for cmd in baker-palette baker-profile; do
     install -m755 "$cmd" "$dest/"

@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+if [[ ! -f calc/node_modules/mathjs/lib/browser/math.js ]]; then
+  (cd calc && npm ci --ignore-scripts --no-audit --no-fund)
+fi
+makepkg --nodeps --force --clean
+./check
+pkg=$(basename "$(makepkg --packagelist)")
+dest="$(realpath -m "$PWD/../../build")"
+mkdir -p "$dest"
+out=$(mktemp "$dest/baker-installer.XXXXXXXX")
+trap 'rm -f "$out"' EXIT
+sed -e "s/@PACKAGE@/$pkg/g" -e "s/@SHA256@/$(sha256sum "$pkg" | cut -d' ' -f1)/g" installer.sh > "$out"
+cat "$pkg" >> "$out"
+chmod 755 "$out"
+"$out" --verify
+mv "$out" "$dest/baker-install.run"
+echo "Built $dest/baker-install.run"

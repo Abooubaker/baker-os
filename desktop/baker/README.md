@@ -1,13 +1,27 @@
-# Baker OS 0.2
+# Baker OS 0.3
 
 A local Omarchy fork for an engineering workstation. The desktop runs on Arch Linux. The freestanding Baker OS kernel is a separate research project. This tree has two deliverables.
 
 - The fork changes new-install package lists, user provisioning, file associations, shell defaults, shortcuts, themes and game launchers. Building a distribution image also requires the upstream packaging and ISO projects. Include the Baker package in that image for the calculator and palette utility.
 - The x86-64 Arch package adds the calculator, palette generator, web styles and an opt-in profile for an existing Omarchy 4 desktop. It uses the installed shell. It does not replace system Omarchy files or uninstall software.
 
+## Fast installation on existing Omarchy systems
+
+Use a trusted copy of `baker-install.run` on x86-64 Omarchy 4. Run as your regular desktop user. The installer includes a precompiled calculator and profile. Only missing dependencies need downloading. No compiler, npm install or source checkout is needed on the target machine.
+
+```bash
+./baker-install.run --plan
+./baker-install.run --cache
+./baker-install.run --install
+```
+
+The first command previews the transaction and stages the profile in a temporary directory. The second is optional and warms the pacman cache ahead of time. The third asks before installing packages and applying settings. Sign out and back in afterward. The default action is the preview. `--verify` checks for payload corruption, without authenticating the source.
+
+To build from source, run `make desktop-installer` from the Baker OS root on an Omarchy development machine with the tools below, npm and the Qt 6 development tools. The result is `build/baker-install.run`. The installer does not partition disks, install a bootloader or provide a live ISO.
+
 ## Try the build without installing
 
-Run from the repository root.
+For the following commands, start in the `desktop` directory.
 
 ```bash
 baker/calc/build/bakercalc
@@ -17,14 +31,16 @@ baker/check
 
 The check extracts the local package into a temporary directory, stages the profile, checks the MIME-independent shell settings and exercises the engine. Running the palette tool with an image prints suggested colors. No theme is applied unless you request it.
 
-## Install on Omarchy
+## Manual package installation
 
 ```bash
-sudo pacman -U baker/baker-desktop-0.2.0-2-x86_64.pkg.tar.zst
+sudo pacman -U baker/baker-desktop-0.3.0-1-x86_64.pkg.tar.zst
 baker-profile --stage "$HOME/baker-preview"
 ```
 
-The preview directory must not already exist. Inspect its hidden directories. Run `baker-profile --apply` as your desktop user only when ready. This replaces your shell layout, adds keybindings, hides inherited launchers, changes file associations and applies the theme and glass mode. It prints a backup directory for existing affected files. Sign out and back in. Omarchy's theme command may regenerate additional app settings. Restoring the backup does not remove newly created files or undo every theme hook.
+The preview directory must not already exist. Inspect its hidden directories. Run `baker-profile --apply` as your desktop user only when ready. This replaces the bar and dock layout, keeps unrelated plugins and idle settings, adds keybindings, hides inherited launchers, changes file associations and applies the theme and glass mode. It prints a backup directory for existing affected files. Sign out and back in. Omarchy's theme command may regenerate additional app settings. A failed profile application restores the managed files and MIME defaults. Pacman packages remain installed. Theme changes made by other processes may remain. The backup covers existing files, so manually copying it back later does not remove new files.
+
+To benchmark local package installation, run `baker/bench-install baker/baker-desktop-0.3.0-1-x86_64.pkg.tar.zst`. This uses fakeroot and five disposable pacman roots, skips dependency resolution and package scripts, and separately times profile staging. It does not measure network time, live desktop activation or a full OS installation.
 
 The package leaves Docker daemon and group permissions alone. The Docker shortcut uses Omarchy's authorization helper. Yazi is the terminal file manager and Dolphin is the graphical one. LibreOffice, DiskTree and btop++ remain available.
 

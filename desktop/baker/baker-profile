@@ -17,13 +17,7 @@ else
   for command in omarchy-theme-set omarchy-hyprland-window-transparency xdg-mime dolphin yazi ghostwriter bakercalc; do
     command -v "$command" >/dev/null || { echo "Missing: $command" >&2; exit 1; }
   done
-  backup=$(mktemp -d "$HOME/baker-backup.XXXXXXXX")
-  echo "Backup: $backup"
-  for file in .config/{hypr/{bindings,looknfeel}.lua,omarchy/{branding/about.txt,branding/screensaver.txt,shell.json,bar/modules/baker-ram.qml,themes/baker,plugins/baker.dock,hooks/theme-set.d/80-baker-colors},mimeapps.list,hyprland-mimeapps.list} .local/{share/applications/mimeapps.list,state/omarchy/{current/theme.name,toggles/hypr}}; do
-    if [[ -e $HOME/$file ]]; then
-      (cd "$HOME" && cp -a --parents "$file" "$backup")
-    fi
-  done
+  exec python "$root/apply-profile.py"
 fi
 # Hide inherited shortcuts only for this user. Never remove installed packages.
 apps="$HOME/.local/share/applications"
@@ -32,9 +26,6 @@ for name in folio folio-chooser hype monologue omacalc omacut omasnap omaview om
   target="$apps/$name.desktop"
   if [[ -L $target || -d $target ]]; then
     continue
-  fi
-  if [[ -f $target && $1 == "--apply" ]]; then
-    (cd "$HOME" && cp -a --parents ".local/share/applications/$name.desktop" "$backup")
   fi
   printf '[Desktop Entry]\nType=Application\nName=%s\nHidden=true\n' "$name" > "$target"
 done
@@ -46,27 +37,13 @@ for file in "$config/hypr/"{bindings,looknfeel}.lua "$config/omarchy/"{shell.jso
     exit 1
   fi
 done
-if [[ ! -e $config/omarchy/themes/baker ]]; then
-  cp -R "$root/theme" "$config/omarchy/themes/baker"
-elif [[ ! -e $config/omarchy/themes/baker/splash ]] && diff -qr --exclude=splash "$root/theme" "$config/omarchy/themes/baker"; then
-  cp -R "$root/theme/splash" "$config/omarchy/themes/baker/"
-elif ! diff -qr "$root/theme" "$config/omarchy/themes/baker"; then
-  echo "Existing Baker theme differs. Move it aside before applying." >&2
-  exit 1
-fi
+cp -R "$root/theme" "$config/omarchy/themes/baker"
 mkdir -p "$config/omarchy/branding"
 install -m644 "$root/icon.txt" "$config/omarchy/branding/about.txt"
 install -m644 "$root/logo.txt" "$config/omarchy/branding/screensaver.txt"
 cp "$root/baker-ram.qml" "$config/omarchy/bar/modules/"
 mkdir -p "$config/omarchy/plugins" "$config/omarchy/hooks/theme-set.d"
 plugin="$config/omarchy/plugins/baker.dock"
-if [[ -e $plugin ]]; then
-  if ! jq -e '.id=="baker.dock" and .omarchy.clonedFrom=="omarchy.dock"' "$plugin/manifest.json" >/dev/null; then
-    echo "Existing baker.dock is not the Baker dock clone" >&2
-    exit 1
-  fi
-  mv "$plugin" "$backup/previous-dock"
-fi
 python "$root/keyboard-dock.py" "${OMARCHY_PATH:-/usr/share/omarchy}/shell/plugins/dock" "$plugin"
 jq '.plugins += [{"id":"baker.dock"}] | .disabledPlugins=["omarchy.dock"]' "$root/shell.json" > "$config/omarchy/shell.json"
 install -m755 "$root/80-baker-colors" "$config/omarchy/hooks/theme-set.d/"
@@ -93,15 +70,4 @@ LUA
 fi
 if ! grep -qs '^-- Baker corners' "$config/hypr/looknfeel.lua"; then
   printf '\n-- Baker corners\nhl.config({ decoration = { rounding = 14 } })\n' >> "$config/hypr/looknfeel.lua"
-fi
-if [[ $1 == "--apply" ]]; then
-  xdg-mime default org.kde.dolphin.desktop inode/directory
-  xdg-mime default org.kde.ark.desktop application/zip application/x-7z-compressed application/x-tar
-  xdg-mime default org.kde.gwenview.desktop image/jpeg image/png image/webp image/gif
-  xdg-mime default mpv.desktop video/mp4 video/webm audio/mpeg
-  xdg-mime default org.kde.ghostwriter.desktop text/markdown text/x-markdown
-  omarchy-theme-set baker
-  omarchy-hyprland-window-transparency glassy
-  "$config/omarchy/hooks/theme-set.d/80-baker-colors"
-  echo "Sign out and back in to reload all desktop components."
 fi
