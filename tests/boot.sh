@@ -5,6 +5,8 @@ kernel=${1:-build/baker-kernel.multiboot.elf}
 debug_kernel=${2:-build/baker-kernel.elf}
 qemu=${QEMU:-qemu-system-x86_64}
 log=build/boot.log
+module_log=build/boot-module.log
+module_file=build/pmm-test-module.bin
 budget=1048576
 
 [ -f "$kernel" ] || {
@@ -88,4 +90,86 @@ grep -q ' usable' "$log" || {
     exit 1
 }
 
-echo "PASS: Multiboot kernel ($file_size bytes) reached C and validated its memory map"
+grep -q '^pmm: reservations verified' "$log" || {
+    echo 'FAIL: exact boot reservations were not verified' >&2
+    exit 1
+}
+
+grep -q '^pmm: self-test passed' "$log" || {
+    echo 'FAIL: PMM allocation self-test did not pass' >&2
+    exit 1
+}
+
+grep -q '^timer: PIT interrupts and return verified' "$log" || {
+    echo 'FAIL: PIT interrupt delivery or return was not verified' >&2
+    exit 1
+}
+
+grep -q '^scheduler: self-test passed' "$log" || {
+    echo 'FAIL: scheduler interleaving and tick accounting were not verified' >&2
+    exit 1
+}
+
+grep -q '^scheduler: survivor self-test passed' "$log" || {
+    echo 'FAIL: a task running alone was not credited any timer ticks' >&2
+    exit 1
+}
+
+# A second boot verifies that actual Multiboot module memory is reserved.
+dd if=/dev/zero of="$module_file" bs=4096 count=2 status=none
+rm -f "$module_log"
+set +e
+timeout 15s "$qemu" \
+    -machine pc,accel=tcg \
+    -cpu qemu64 \
+    -m 16M \
+    -kernel "$kernel" \
+    -initrd "$module_file" \
+    -display none \
+    -serial stdio \
+    -monitor none \
+    -no-reboot \
+    -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
+    >"$module_log" 2>&1
+module_status=$?
+set -e
+cat "$module_log"
+
+[ "$module_status" -eq 33 ] || {
+    echo "FAIL: module QEMU status $module_status; expected 33" >&2
+    exit 1
+}
+grep -q '^pmm: reservations verified' "$module_log" || {
+    echo 'FAIL: module reservations were not verified exactly' >&2
+    exit 1
+}
+grep -q '^pmm: self-test passed' "$module_log" || {
+    echo 'FAIL: PMM self-test failed with a boot module present' >&2
+    exit 1
+}
+grep -q '^timer: PIT interrupts and return verified' "$module_log" || {
+    echo 'FAIL: PIT verification failed with a boot module present' >&2
+    exit 1
+}
+grep -q '^scheduler: self-test passed' "$module_log" || {
+    echo 'FAIL: scheduler self-test failed with a boot module present' >&2
+    exit 1
+}
+grep -q '^scheduler: survivor self-test passed' "$module_log" || {
+    echo 'FAIL: survivor self-test failed with a boot module present' >&2
+    exit 1
+}
+
+total=$(sed -n 's/^pmm: total=\(0x[0-9a-f]*\) free=.*/\1/p' "$log")
+module_total=$(sed -n 's/^pmm: total=\(0x[0-9a-f]*\) free=.*/\1/p' "$module_log")
+[ -n "$total" ] && [ -n "$module_total" ] || {
+    echo 'FAIL: could not read PMM frame accounting' >&2
+    exit 1
+}
+difference=$((total - module_total))
+[ "$difference" -ge 2 ] || {
+    echo "FAIL: two-frame module reduced free frames by $difference, expected at least 2" >&2
+    exit 1
+}
+
+echo "PASS: kernel ($file_size bytes), PIT timer, PMM self-test, scheduler interleaving, solo-task accounting, and module reservation ($difference frames)"

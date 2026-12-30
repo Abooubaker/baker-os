@@ -161,6 +161,20 @@ static void test_trailing_bytes_after_valid_entry(void)
           == MULTIBOOT_MEMORY_MAP_INVALID);
 }
 
+static void test_inactive_module_fields_are_ignored(void)
+{
+    struct multiboot_info info = {0};
+
+    info.mods_count = 7;
+    info.mods_addr = UINT32_C(0xDEADBEEC);
+    CHECK(!multiboot_has_modules(&info));
+
+    info.flags = MULTIBOOT_INFO_FLAG_MODULES;
+    CHECK(multiboot_has_modules(&info));
+    info.mods_count = 0;
+    CHECK(!multiboot_has_modules(&info));
+}
+
 int main(void)
 {
     test_valid_standard_and_extended_entries();
@@ -171,6 +185,7 @@ int main(void)
     test_zero_length_region();
     test_region_address_overflow();
     test_trailing_bytes_after_valid_entry();
+    test_inactive_module_fields_are_ignored();
 
     if (failures != 0U) {
         fprintf(stderr, "%u Multiboot parser checks failed\n", failures);

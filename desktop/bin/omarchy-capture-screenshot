@@ -1,0 +1,33 @@
+#!/bin/bash
+
+# omarchy:summary=Take a screenshot
+# omarchy:group=capture
+# omarchy:args=[region|fullscreen] [copy|save]
+# omarchy:examples=omarchy screenshot | omarchy capture screenshot region
+# omarchy:aliases=omarchy screenshot
+
+set -euo pipefail
+args=()
+output=edit
+for arg in "$@"; do
+  case "$arg" in
+    fullscreen|region|smart|slurp) mode=$arg ;;
+    copy|save) output=$arg ;;
+    *) echo "Use region or fullscreen, followed by copy or save." >&2; exit 2 ;;
+  esac
+done
+if [[ ${mode:-region} != "fullscreen" ]]; then
+  area=$(slurp)
+  args=(-g "$area")
+fi
+case "$output" in
+  copy) grim "${args[@]}" - | wl-copy --type image/png ;;
+  save)
+    dir=${OMARCHY_SCREENSHOT_DIR:-"$HOME/Pictures/Screenshots"}
+    mkdir -p "$dir"
+    file=$(mktemp "$dir/Baker-XXXXXXXX.png")
+    grim "${args[@]}" "$file"
+    echo "$file"
+    ;;
+  edit) grim "${args[@]}" - | satty --filename - ;;
+esac

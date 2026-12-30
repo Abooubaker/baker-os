@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Baker Calc
+Comment=Scientific calculator with equations, statistics and matrices
+Exec=bakercalc
+Icon=bakercalc
+Terminal=false
+Categories=Utility;Calculator;
+StartupWMClass=bakercalc

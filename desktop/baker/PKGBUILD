@@ -1,0 +1,36 @@
+pkgname=baker-desktop
+pkgver=0.2.0
+pkgrel=2
+pkgdesc='Baker OS engineering desktop profile and scientific calculator for Omarchy'
+arch=(x86_64)
+license=(MIT)
+depends=(omarchy kconfig qt6-base qt6-declarative qt6-svg nodejs python-pillow ark gwenview mpv dolphin yazi
+         ghostwriter docker docker-compose lazydocker btop disktree-bin libreoffice-fresh)
+makedepends=(cmake)
+options=(!debug !strip)
+build() {
+  cd "$startdir/calc"
+  bin/build
+}
+check() {
+  cd "$startdir/calc"
+  node tests/math.cjs
+  QT_QPA_PLATFORM=offscreen build/bakercalc_tests windowLoadsAndAnswersTheKeyboard
+}
+package() {
+  cd "$startdir"
+  DESTDIR="$pkgdir" cmake --install calc/build --prefix /usr
+  local dest="$pkgdir/usr/share/baker"
+  mkdir -p "$dest"
+  cp -R ../themes/baker "$dest/theme"
+  install -Dm644 ../logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/baker-desktop.svg"
+  cp ../icon.txt ../logo.txt "$dest/"
+  cp -R firefox web "$dest/"
+  cp keyboard-dock.py ../config/omarchy/hooks/theme-set.d/80-baker-colors "$dest/"
+  cp ../themes/baker/colors.toml ../config/omarchy/{shell.json,bar/modules/baker-ram.qml} "$dest/"
+  for cmd in baker-palette baker-profile; do
+    install -m755 "$cmd" "$dest/"
+    ln -s "../share/baker/$cmd" "$pkgdir/usr/bin/$cmd"
+  done
+  install -Dm644 ../LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

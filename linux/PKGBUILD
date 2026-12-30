@@ -1,0 +1,32 @@
+pkgname=baker-os
+pkgver=0.2.0
+pkgrel=2
+pkgdesc='Arch Linux desktop setup and native Windows file checks'
+arch=(x86_64)
+url='https://github.com/Abooubaker/baker-os'
+license=(MIT)
+depends=(glibc pacman sudo btop)
+options=(!debug)
+source=(baker.c robotics.c robotics.h baker-monitor.desktop baker-os.svg LICENSE)
+
+build() {
+    gcc $CFLAGS -std=c11 -Wall -Wextra -pthread baker.c robotics.c $LDFLAGS -o baker
+}
+
+check() {
+    ./baker --help
+    ./baker setup --dry-run
+}
+
+package() {
+    install -Dm755 baker "$pkgdir/usr/bin/baker"
+    install -Dm644 baker-monitor.desktop "$pkgdir/usr/share/applications/baker-monitor.desktop"
+    install -Dm644 baker-os.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/baker-os.svg"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/baker-os/LICENSE"
+}
+sha256sums=('fcf9580d5622ce4d395bcc6136664da4dccc43d0806c6b184aa73eaa26a47edb'
+            'b3fc4f30af075426ef714da1bb220020e5e08079b468d9e1f1c7a6bcb8774f09'
+            '39154f20184ec6da2416bdcc0469a1af37abf61524776b4281285a8e0830e960'
+            'fd2f81334c5895bdb01bf42914d00aeb873bb14e93f9716bd9f453ca68088852'
+            'ac7bd6dbfa2a5b54eb05644a0f20bfaaa9e267866adea09252651d7fe940169a'
+            'f5814bfd8fce89c42f2dc0e1220c1ff95e79be1e2c2264d66866d29aa49da1a5')

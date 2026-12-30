@@ -1,0 +1,91 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"/..
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for pkg in docker btop dolphin ghostwriter yazi libreoffice-fresh disktree-bin; do
+  grep -qx "$pkg" install/omarchy-base.packages
+done
+if grep -Ex 'retroarch|omagames|omawrite|omacalc|folio|omaview|omasnap' install/omarchy-base.packages; then
+  exit 1
+fi
+for script in bin/omarchy-{studio,theme-default,provision-user,capture-screenshot} baker/baker-profile; do
+  bash -n "$script"
+done
+node baker/calc/tests/math.cjs
+desktop-file-validate baker/calc/share/bakercalc.desktop
+baker/baker-palette themes/baker/backgrounds/1-lain.webp --moodle moodle.campus.example --set 'accent=#aabbcc' --export "$tmp/custom" >/dev/null
+grep -q '#aabbcc' "$tmp/custom/browser/colors.css"
+jq -e '.content_scripts[0].matches|index("https://moodle.campus.example/*")' "$tmp/custom/browser/manifest.json" >/dev/null
+jq -e '.theme.colors.tab_line=="#aabbcc"' "$tmp/custom/firefox/manifest.json" >/dev/null
+bsdtar -xf baker/baker-desktop-0.2.0-2-x86_64.pkg.tar.zst -C "$tmp"
+"$tmp/usr/bin/baker-profile" --stage "$tmp/home"
+jq -e '.bar.layout.left==[{"id":"omarchy.workspaces"}] and .bar.layout.right[0].id=="baker-ram" and .dock.visibility=="always" and .plugins[0].id=="baker.dock" and .disabledPlugins==["omarchy.dock"]' "$tmp/home/.config/omarchy/shell.json" >/dev/null
+grep -q 'Hidden=true' "$tmp/home/.local/share/applications/Game Vibes.desktop"
+cmp "$tmp/home/.config/omarchy/themes/baker/backgrounds/1-lain.webp" themes/baker/backgrounds/1-lain.webp
+echo '{"mode":"Calculate","input":"sin(30)"}' | node "$tmp/usr/lib/bakercalc/engine.cjs" | grep -q '"0.5"'
+echo "Baker profile checks passed"
+(
+  export HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" XDG_STATE_HOME="$tmp/home/.local/state"
+  export XDG_DATA_HOME="$tmp/home/.local/share" OMARCHY_PATH=/usr/share/omarchy
+  export PATH="$OMARCHY_PATH/bin:$PATH"
+  dock="$XDG_CONFIG_HOME/omarchy/plugins/baker.dock"
+  grep -Fq 'mask: Region {}' "$dock/DockWindow.qml"
+  for qml in "$dock"/{DockWindow,AppGrid}.qml; do /usr/lib/qt6/bin/qmlformat "$qml" >/dev/null; done
+  ! grep -Fq 'AppsSlot {}' "$dock/DockWindow.qml" || exit 1
+  grep -Fq '"SUPER + SPACE", "Dock apps", { ipc = "omarchy.dock.apps" }' "$XDG_CONFIG_HOME/hypr/bindings.lua"
+  jq -e '.omarchy.clonedFrom=="omarchy.dock"' "$dock/manifest.json" >/dev/null
+  current="$XDG_STATE_HOME/omarchy/current"
+  mkdir -p "$current" "$HOME/.arduinoIDE" "$XDG_CONFIG_HOME/gtk-4.0" "$XDG_CONFIG_HOME/btop"
+  echo '{"editor.fontSize":16}' > "$HOME/.arduinoIDE/settings.json"
+  echo '/* user css */' > "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
+  echo 'update_ms = 750' > "$XDG_CONFIG_HOME/btop/btop.conf"
+  for palette in themes/baker "$tmp/custom"; do
+    mkdir "$current/next-theme"
+    cp "$palette/colors.toml" "$current/next-theme/"
+    omarchy-theme-set-templates
+    if [[ -d $current/theme ]]; then mv "$current/theme" "$current/first"; fi
+    mv "$current/next-theme" "$current/theme"
+    omarchy-theme-set-vscode
+    omarchy-hook theme-set baker
+    python - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile
+import json,tomllib
+home=Path.home()
+cfg=home/'.config'
+theme=home/'.local/state/omarchy/current/theme'
+p=tomllib.loads((theme/'colors.toml').read_text())
+for f in ['foot.ini','kitty.conf','alacritty.toml','ghostty.conf','btop.theme']:
+    assert p['foreground'][1:] in (theme/f).read_text().lower(),f
+for file in ['foot/foot.ini','kitty/kitty.conf','alacritty/alacritty.toml','ghostty/config']:
+    assert 'omarchy/current/theme/' in (cfg/file).read_text()
+editor=json.loads((theme/'vscode-theme.json').read_text())
+assert editor['colors']['terminal.ansiBlue']==p['blue']
+assert editor['colors']['editor.background']==p['background']
+assert (cfg/'btop/themes/current.theme').resolve()==theme/'btop.theme'
+assert 'update_ms = 750' in (cfg/'btop/btop.conf').read_text()
+assert 'ColorScheme=Baker' in (cfg/'kdeglobals').read_text()
+assert p['accent'] in (cfg/'gtk-4.0/baker.css').read_text()
+assert tomllib.loads((cfg/'yazi/flavors/baker.yazi/flavor.toml').read_text())['indicator']['current']['bg']==p['accent']
+css=(cfg/'gtk-4.0/gtk.css').read_text()
+assert css.count('baker.css')==1 and 'user css' in css
+assert (home/'.local/share/color-schemes/Baker.colors').read_text().replace('=Baker\n','=Omarchy\n')==(theme/'qtengine.colors').read_text()
+with ZipFile(home/'.arduinoIDE/plugins/baker-theme.vsix') as z:
+    assert json.loads(z.read('extension/themes/baker.json'))['colors']==editor['colors']
+assert json.loads((home/'.arduinoIDE/settings.json').read_text())=={'editor.fontSize':16,'workbench.colorTheme':'Baker'}
+PY
+    if command -v code >/dev/null; then
+      cmp "$current/theme/vscode-theme.json" "$HOME/.vscode/extensions/omarchy-theme/themes/omarchy-color-theme.json"
+    fi
+  done
+  echo 'Dock, theme switch and application configuration checks passed'
+)
+cmp logo.svg baker/calc/share/bakercalc.svg
+cmp logo.svg "$tmp/usr/share/icons/hicolor/scalable/apps/baker-desktop.svg"
+cmp icon.txt "$tmp/home/.config/omarchy/branding/about.txt"
+cmp logo.txt "$tmp/home/.config/omarchy/branding/screensaver.txt"
+"$tmp/usr/bin/baker-palette" themes/baker/backgrounds/1-lain.webp --export "$tmp/export" >/dev/null
+cmp baker/web/icon.png "$tmp/export/browser/icon.png"
+cmp themes/baker/splash/unlock.png "$tmp/export/splash/unlock.png"
+echo 'Baker OS branding checks passed'

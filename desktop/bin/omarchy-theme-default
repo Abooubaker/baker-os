@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Print the theme a new user starts on
+# omarchy:hidden=true
+
+# Baker uses the same starting palette on every platform.
+echo baker

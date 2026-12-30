@@ -12,6 +12,6 @@ jobs:
       - name: Install build and emulator tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc binutils make qemu-system-x86
       - name: Build, analyze, and boot-test
-        run: make clean check analyze
+        run: make clean check analyze linux-check
       - name: Report kernel size
         run: make report

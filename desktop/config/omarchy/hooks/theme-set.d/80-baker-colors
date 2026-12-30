@@ -1,0 +1,176 @@
+#!/bin/bash
+exec /usr/bin/python - <<'BAKER_THEME_PY'
+"""Complete Omarchy's native theme rendering for Baker desktops."""
+import json
+import hashlib
+import sys
+import os
+import plistlib
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import tomllib
+from zipfile import ZipFile, ZIP_DEFLATED
+
+home = Path.home()
+cfg = home / '.config'
+theme = home / '.local/state/omarchy/current/theme'
+backup = home / '.local/state/baker/originals'
+
+def save(path, content):
+    if path.is_symlink():
+        print('Skipped linked config', path)
+        return
+    if isinstance(content, str):
+        content = content.encode()
+    if path.exists():
+        if path.read_bytes() == content:
+            return
+        original = backup / path.relative_to(home)
+        if not original.exists():
+            original.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, original)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        f.write(content)
+    os.replace(f.name, path)
+
+def read(path):
+    return path.read_text() if path.is_file() else ''
+
+def settings(path, changes):
+    try:
+        obj = json.loads(read(path) or '{}')
+    except json.JSONDecodeError:
+        print('Preserved non-JSON settings, select the theme manually:', path)
+        return
+    if isinstance(obj, dict):
+        obj.update(changes)
+        save(path, json.dumps(obj, indent=2, ensure_ascii=False)+'\n')
+
+def arduino():
+    # Theia accepts a VSIX under .arduinoIDE/plugins. No executable code.
+    from io import BytesIO
+    colors = json.loads((theme/'vscode-theme.json').read_text())
+    colors['name'] = 'Baker'
+    version = '1.0.' + str(int(hashlib.sha256(json.dumps(colors).encode()).hexdigest()[:7],16))
+    manifest = dict(name='baker-theme', publisher='baker', version=version,
+        displayName='Baker', engines={'vscode':'^1.60.0'}, categories=['Themes'],
+        contributes={'themes':[dict(label='Baker', uiTheme='vs' if colors['type']=='light' else 'vs-dark',
+                                    path='./themes/baker.json')]})
+    archive = BytesIO()
+    with ZipFile(archive, 'w', ZIP_DEFLATED) as z:
+        z.writestr('extension/package.json',json.dumps(manifest))
+        z.writestr('extension/themes/baker.json',json.dumps(colors))
+        z.writestr('extension.vsixmanifest',f'''<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
+<Metadata><Identity Language="en-US" Id="baker-theme" Version="{version}" Publisher="baker"/><DisplayName>Baker</DisplayName><Description>Baker theme</Description><Categories>Themes</Categories></Metadata>
+<Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation>
+<Dependencies/><Assets><Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/></Assets></PackageManifest>''')
+        z.writestr('[Content_Types].xml','''<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="json" ContentType="application/json"/><Default Extension="vsixmanifest" ContentType="text/xml"/></Types>''')
+    folder = home/'.arduinoIDE'
+    save(folder/'plugins/baker-theme.vsix',archive.getvalue())
+    settings(folder/'settings.json',{'workbench.colorTheme':'Baker'})
+
+def qt():
+    scheme = (theme/'qtengine.colors').read_text()
+    save(home/'.local/share/color-schemes/Baker.colors',scheme.replace('=Omarchy\n','=Baker\n'))
+    path = cfg/'qtengine/config.json'
+    try:
+        data = json.loads(read(path) or '{}')
+        data.setdefault('theme',{})['colorScheme']='~/.local/state/omarchy/current/theme/qtengine.colors'
+        settings(path,data)
+    except (ValueError,TypeError,AttributeError):
+        print('Preserved custom Qt configuration')
+    # KConfig's own writer preserves unrelated sections and escaped values.
+    kde=cfg/'kdeglobals'
+    if not kde.is_symlink():
+        if kde.exists() and not (backup/'.config/kdeglobals').exists():
+            (backup/'.config').mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(kde,backup/'.config/kdeglobals')
+        subprocess.run(['kwriteconfig6','--file',str(kde),'--group','General','--key','ColorScheme','Baker'],check=True)
+
+def gtk():
+    palette = tomllib.loads((theme/'colors.toml').read_text())
+    mapping = {'theme_bg':'background','theme_fg':'foreground','theme_base':'dark_background',
+        'theme_text':'foreground','theme_selected_bg':'accent','theme_selected_fg':'background',
+        'accent':'accent','accent_bg':'accent','accent_fg':'background','window_bg':'background',
+        'window_fg':'foreground','view_bg':'dark_background','view_fg':'foreground',
+        'headerbar_bg':'lighter_background','headerbar_fg':'foreground',
+        'popover_bg':'lighter_background','popover_fg':'foreground','card_bg':'lighter_background'}
+    rules=[]
+    for key,role in mapping.items():
+        value=palette.get(role,'')
+        if re.fullmatch('#[0-9A-Fa-f]{6}',value):
+            rules.append(f'@define-color {key}_color {value};')
+    rules.append('popover > contents, menu { border-radius: 14px; }')
+    for version in ['gtk-3.0','gtk-4.0']:
+        folder=cfg/version
+        save(folder/'baker.css','\n'.join(rules)+'\n')
+        css=folder/'gtk.css'
+        text=read(css)
+        if '@import url("baker.css");' not in text:
+            save(css,'@import url("baker.css");\n'+text)
+
+def terminals():
+    for file, directive in [('foot/foot.ini','include=~/.local/state/omarchy/current/theme/foot.ini'),
+                            ('kitty/kitty.conf','include ~/.local/state/omarchy/current/theme/kitty.conf'),
+                            ('ghostty/config','config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"'),
+                            ('alacritty/alacritty.toml','general.import = [ "~/.local/state/omarchy/current/theme/alacritty.toml" ]')]:
+        path=cfg/file
+        text=read(path)
+        if '/omarchy/current/theme/' in text:
+            continue
+        if file.startswith('alacritty/') and text.strip():
+            try:
+                obj=tomllib.loads(text)
+            except tomllib.TOMLDecodeError:
+                print('Kept custom terminal config:',path)
+                continue
+            if 'general' in obj or 'import' in obj:
+                print('Kept custom Alacritty imports:',path)
+                continue
+        save(path,directive+'\n'+text)
+    # ANSI-aware TUIs inherit the terminal. Yazi also supports explicit
+    # selection and status colors via a local flavor.
+    colors=tomllib.loads((theme/'colors.toml').read_text())
+    if all(re.fullmatch('#[0-9A-Fa-f]{6}',colors.get(k,'')) for k in ('accent','foreground','background','green','yellow')):
+        flavor = cfg/'yazi/flavors/baker.yazi/flavor.toml'
+        save(flavor, """[mgr]
+cwd = {{ fg = "{accent}" }}
+marker_selected = {{ fg = "{yellow}", bg = "{yellow}" }}
+marker_copied = {{ fg = "{green}", bg = "{green}" }}
+[indicator]
+current = {{ fg = "{background}", bg = "{accent}", bold = true }}
+[mode]
+normal_main = {{ fg = "{background}", bg = "{accent}", bold = true }}
+[status]
+overall = {{ fg = "{foreground}", bg = "{background}" }}
+""".format(**colors))
+        syntax = [dict(settings=dict(background=colors['background'], foreground=colors['foreground']))]
+        for scope, role in [('keyword, storage','accent'),('string','green'),('constant.numeric','yellow')]:
+            syntax.append(dict(scope=scope, settings=dict(foreground=colors[role])))
+        save(flavor.with_name('tmtheme.xml'),plistlib.dumps(dict(name='Baker',settings=syntax)))
+        yazi=cfg/'yazi/theme.toml'
+        if not read(yazi).strip():
+            save(yazi,'[flavor]\ndark = "baker"\nlight = "baker"\n')
+    path=cfg/'btop/btop.conf'
+    text=read(path)
+    for key, value in [('color_theme','"current"'),('truecolor','true'),('theme_background','false')]:
+        pattern=r'(?m)^'+key+r'[ \t]*=.*$'
+        line=f'{key} = {value}'
+        text=re.sub(pattern,line,text) if re.search(pattern,text) else text.rstrip()+'\n'+line+'\n'
+    save(path,text)
+    link=cfg/'btop/themes/current.theme'
+    link.parent.mkdir(parents=True,exist_ok=True)
+    if not link.exists() and not link.is_symlink():
+        link.symlink_to(theme/'btop.theme')
+
+if theme.is_dir():
+    for sync in (terminals,qt,gtk,arduino):
+        try:
+            sync()
+        except (OSError,ValueError,KeyError,subprocess.SubprocessError) as error:
+            print(f'Baker {sync.__name__}: {error}',file=sys.stderr)
+BAKER_THEME_PY

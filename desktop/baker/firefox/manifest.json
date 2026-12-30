@@ -1,0 +1,20 @@
+{
+  "manifest_version": 2,
+  "name": "Baker OS Glass",
+  "version": "1.0",
+  "theme": {
+    "colors": {
+      "frame": "#161622",
+      "tab_background_text": "#cdd6f4",
+      "tab_selected": "#313244",
+      "toolbar": "#1e1e2e",
+      "toolbar_text": "#cdd6f4",
+      "toolbar_field": "#313244",
+      "toolbar_field_text": "#cdd6f4",
+      "popup": "#1e1e2e",
+      "popup_text": "#cdd6f4",
+      "tab_line": "#89b4fa",
+      "icons": "#89b4fa"
+    }
+  }
+}

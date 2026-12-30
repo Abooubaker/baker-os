@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "icons": {"128": "icon.png"},
+  "name": "Baker OS Glass",
+  "description": "Local Catppuccin surfaces for engineering, learning and social sites.",
+  "version": "0.1.0",
+  "content_scripts": [{
+    "matches": ["https://*.youtube.com/*", "https://*.instagram.com/*", "https://*.facebook.com/*", "https://*.twitter.com/*", "https://*.x.com/*", "https://*.github.com/*", "https://*.moodle.org/*"],
+    "css": ["colors.css", "sites.css"],
+    "run_at": "document_start"
+  }]
+}

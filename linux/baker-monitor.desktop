@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Baker OS System Monitor
+Comment=Inspect CPU, memory, disk and network activity
+Exec=baker monitor
+TryExec=btop
+Icon=baker-os
+Terminal=true
+Categories=System;Monitor;

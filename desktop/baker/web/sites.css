@@ -1,0 +1,33 @@
+:root {
+  color-scheme: dark !important;
+  --yt-spec-base-background: var(--b-base) !important;
+  --yt-spec-raised-background: var(--b-card) !important;
+  --yt-spec-text-primary: var(--b-text) !important;
+  --bgColor-default: var(--b-base) !important;
+  --bgColor-muted: var(--b-card) !important;
+  --fgColor-default: var(--b-text) !important;
+  --fgColor-accent: var(--b-accent) !important;
+  --canvas-default: var(--b-base) !important;
+  --primary-text: var(--b-text) !important;
+  --surface-background: var(--b-card) !important;
+  --web-wash: var(--b-base) !important;
+  --bs-body-bg: var(--b-base) !important;
+  --bs-body-color: var(--b-text) !important;
+}
+html, body, main, [role=main], [data-testid=primaryColumn], #page, #page-content,
+ytd-app, ytd-browse, .application-main, .logged-in, #mount_0_0 {
+  background-color: var(--b-base) !important;
+  color: var(--b-text) !important;
+}
+article, aside, .Box, .card, .drawer, .navbar, .AppHeader, ytd-masthead,
+[role=navigation], [role=banner], [role=dialog], [role=menu], [role=listbox] {
+  background-color: color-mix(in srgb, var(--b-card) 92%, transparent) !important;
+  color: var(--b-text) !important;
+  border-color: var(--b-edge) !important;
+}
+[role=dialog], [role=menu], [role=listbox], .dropdown-menu, .popover {
+  border-radius: 14px !important;
+  backdrop-filter: blur(18px);
+}
+a[href]:not([role=button]) { color: var(--b-accent) !important; }
+::selection { background: var(--b-accent); color: var(--b-base); }

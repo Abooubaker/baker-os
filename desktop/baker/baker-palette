@@ -1,0 +1,97 @@
+#!/usr/bin/python
+"""Suggest a wallpaper palette locally and export a reusable Omarchy theme."""
+import argparse, colorsys, hashlib, json, re, shutil, subprocess, tomllib
+from pathlib import Path
+from PIL import Image, ImageOps
+
+root = Path(__file__).resolve().parent
+base = root.parent / "themes/baker/colors.toml"
+if not base.exists():
+    base = root / "theme/colors.toml"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("image", nargs="?", type=Path)
+parser.add_argument("--set", action="append", default=[], metavar="ROLE=#RRGGBB")
+parser.add_argument("--export", type=Path)
+parser.add_argument("--apply", action="store_true")
+parser.add_argument("--moodle", action="append", default=[], metavar="HOSTNAME")
+parser.add_argument("--stock", action="store_true", help="Keep Catppuccin colors")
+args = parser.parse_args()
+interactive = not args.image
+if interactive:
+    args.image = Path(input("Wallpaper path › ").strip().strip('"')).expanduser()
+colors = tomllib.loads(base.read_text())
+with Image.open(args.image) as original:
+    if original.format not in ("JPEG", "WEBP", "PNG", "BMP", "GIF"):
+        parser.error("Choose a JPEG, WebP, PNG, GIF or BMP image")
+    ext = original.format.lower()
+    image = ImageOps.exif_transpose(original).convert("RGB")
+    image.thumbnail((160, 160))
+    sample = image.quantize(16).convert("RGB")
+hues = []
+for count, pixel in sorted(sample.getcolors(), reverse=True):
+    h,s,v = colorsys.rgb_to_hsv(*(c/255 for c in pixel))
+    if s > .13 and v > .12 and all(min(abs(h-a),1-abs(h-a)) > .06 for a in hues):
+        hues.append(h)
+if not hues:
+    hues = [.72]
+def rgb(h,s,v):
+    return "#" + "".join(f"{round(c*255):02x}" for c in colorsys.hsv_to_rgb(h,s,v))
+if not args.stock:
+    for role,s,v in [('background',.31,.17),('dark_background',.33,.12),
+                     ('darker_background',.34,.09),('lighter_background',.28,.25),
+                     ('selection',.25,.37),('accent',.34,1),('icon_mark',.34,1)]:
+        colors[role] = rgb(hues[0],s,v)
+    for role,h in zip(('blue','magenta','cyan'),hues):
+        colors[role] = colors['bright_'+role] = rgb(h,.37,1)
+def override(item):
+    role,_,value = item.partition('=')
+    if role not in colors or role == 'mode' or not re.fullmatch('#[0-9a-fA-F]{6}',value):
+        parser.error("Use an existing color role and #RRGGBB")
+    colors[role] = value
+for item in args.set:
+    override(item)
+for k,v in colors.items():
+    if k != 'mode':
+        r,g,b = bytes.fromhex(v[1:])
+        print(f"\033[48;2;{r};{g};{b}m    \033[0m {k:20} {v}")
+if interactive:
+    while item := input("Edit role=#RRGGBB, or Enter to finish › ").strip():
+        override(item)
+    args.apply = input("Save and apply? [y/N] ").lower() == "y"
+theme = "".join(f'{k} = "{v}"\n' for k,v in colors.items())
+if not args.export and not args.apply:
+    raise SystemExit()
+name = "baker-" + hashlib.sha256(args.image.read_bytes()+theme.encode()).hexdigest()[:12]
+out = args.export or Path.home()/".config/omarchy/themes"/name
+if args.apply and args.export:
+    parser.error("Use --export or --apply separately")
+if out.exists():
+    parser.error(f"{out} already exists. Choose another export directory or use omarchy theme set {name}")
+web = out / "browser"
+manifest = json.loads((root/"web/manifest.json").read_text())
+for host in args.moodle:
+    if not re.fullmatch(r'[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+',host):
+        parser.error("Expected a Moodle hostname without a URL path")
+    manifest["content_scripts"][0]["matches"].append("https://"+host+"/*")
+(out/"backgrounds").mkdir(parents=True)
+shutil.copyfile(args.image,out/"backgrounds"/("1-wallpaper."+ext))
+(out/"colors.toml").write_text(theme)
+web.mkdir()
+shutil.copyfile(root/"web/sites.css", web/"sites.css")
+shutil.copyfile(root/"web/icon.png",web/"icon.png")
+shutil.copytree(base.parent/"splash",out/"splash")
+(web/"manifest.json").write_text(json.dumps(manifest,indent=2))
+roles = dict(base="background",card="lighter_background",text="foreground",accent="accent",edge="selection")
+(web/"colors.css").write_text(":root {\n"+"".join(f"  --b-{k}: {colors[v]};\n" for k,v in roles.items())+"}\n")
+firefox = {"manifest_version": 2, "name": "Baker OS Glass", "version": "1.0",
+           "theme": {"colors": {k:colors[v] for k,v in {
+               "frame":"dark_background", "tab_background_text":"foreground",
+               "tab_selected":"lighter_background", "toolbar":"background",
+               "toolbar_text":"foreground","toolbar_field":"lighter_background",
+               "toolbar_field_text":"foreground","popup":"background","popup_text":"foreground",
+               "tab_line":"accent","icons":"accent"}.items()}}}
+(out/"firefox").mkdir()
+(out/"firefox/manifest.json").write_text(json.dumps(firefox,indent=2)+"\n")
+print(out)
+if args.apply:
+    subprocess.run(["omarchy-theme-set", name],check=True)

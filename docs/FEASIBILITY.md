@@ -4,7 +4,7 @@
 
 A **scoped form** of Baker's goal is technically credible: unmodified Windows NT and Linux kernels can execute on the same x86_64 machine as guests of a hardware-enforced virtual-machine monitor, while a separate Baker interface coordinates lifecycle and resource policy. Xen's documentation explicitly describes HVM guests running unmodified operating systems, including Windows, using Intel VT-x or AMD-V.
 
-This is not evidence that arbitrary kernels can run without modification, that all applications will work, or that a unified desktop already exists. It identifies a viable integration mechanism and its costs. Introducing a conventional VM architecture inside Baker is a major project decision and remains subject to explicit owner approval. No VM or hypervisor is implemented in milestone 0.
+This is not evidence that arbitrary kernels can run without modification, that all applications will work, or that a unified desktop already exists. It identifies a viable integration mechanism and its costs. The owner approved conventional hardware virtualization inside Baker on 2026-12-21; that decision authorizes the architecture, not a compatibility claim. No VM or hypervisor has been implemented yet.
 
 ## Why independent ring-0 kernels are insufficient
 
@@ -58,7 +58,7 @@ Paravirtualized guests can cooperate on memory and devices but may require kerne
 
 ## Recommended scope for the first foreign-kernel experiments
 
-After Baker's memory, interrupt, and accounting foundations are verified, evaluate one open-source guest first in a narrowly defined hardware-isolation prototype. Define whether the binary is modified, what devices are emulated, and how resources are measured. Only after owner approval of the isolation architecture should Windows be attempted, with a specific supported release, firmware profile, license, and test suite.
+After Baker's memory, interrupt, and accounting foundations are verified, evaluate one open-source guest first in a narrowly defined hardware-isolation prototype. Define whether the binary is modified, what devices are emulated, and how resources are measured. With the isolation architecture approved, Windows should still be attempted only with a specific supported release, firmware profile, license, and test suite.
 
 The 1 MiB budget is plausible for a deliberately small early kernel but is **not yet validated for a complete hypervisor, resource manager, hardware drivers, or device virtualization stack**. Report actual section sizes at every milestone and treat growth as an engineering trade-off rather than a reason to omit correctness checks.
 

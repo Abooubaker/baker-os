@@ -30,14 +30,14 @@
 
 ## ADR-0003: Foreign-kernel isolation architecture
 
-**Status:** Proposed; implementation not authorized by this record
+**Status:** Accepted (2026-12-21)
 
-**Context:** Unmodified Windows NT and Linux kernels cannot concurrently own the same ring-0 processor and device state. Hardware virtualization is the most credible mechanism for preserving original binaries, but it introduces conventional VM concepts internally and adds substantial device, firmware, and management work.
+**Context:** Unmodified Windows NT and Linux kernels cannot concurrently own the same ring-0 processor and device state. Hardware virtualization is the most credible mechanism for preserving original binaries, but it introduces conventional VM concepts internally and adds substantial device, firmware, and management work. The project owner explicitly approved this route on 2026-12-21.
 
-**Decision:** No final decision yet. Before foreign-kernel implementation, the owner must explicitly select the isolation route. The feasibility document currently favors evaluating hardware virtualization while keeping compatibility layers and multikernel ideas conceptually distinct.
+**Decision:** Use conventional hardware-enforced virtual machines internally for original-kernel execution. Baker remains the hardware-resource authority and presents one launcher, desktop, and CLI; the internal VM boundaries must remain explicit rather than being hidden by the unified experience.
 
-**Alternatives:** Hardware-isolated complete guests; paravirtualized/modified kernels; kernel-interface personalities; application compatibility layers; rejecting concurrent original-kernel support.
+**Alternatives:** Paravirtualized/modified kernels; kernel-interface personalities; application compatibility layers; rejecting concurrent original-kernel support. These may be useful in limited cases but are not equivalent to running original kernels.
 
-**Consequences:** Milestones before the research gate implement only Baker's own kernel. No Windows, Linux, FreeBSD, or arbitrary-kernel compatibility is claimed. If hardware virtualization is selected, its VM boundaries and limitations must be documented rather than hidden by the one-desktop user experience.
+**Consequences:** Baker will need VT-x/AMD-V, second-level address translation, interrupt and device virtualization, and explicit CPU/memory/device policy. IOMMU-backed assignment and mediated sharing require separate validation. No arbitrary-kernel, application, GPU, or Windows compatibility is promised. Implementing a monitor remains a later milestone after Baker’s own memory, interrupt, and scheduling foundations.
 
-**Evidence:** Xen HVM documentation demonstrates unmodified guests using VT-x/AMD-V; Microsoft TLFS and the Linux boot protocol document only parts of the required interfaces. Baker has not yet run a foreign kernel.
+**Evidence:** Xen HVM documentation demonstrates unmodified guests using VT-x/AMD-V; Microsoft TLFS and the Linux boot protocol document parts of the required interfaces. Owner approval authorizes the architecture, not a compatibility claim. Baker has not yet run a foreign kernel.
