@@ -74,6 +74,7 @@ assert css.count('baker.css')==1 and 'user css' in css
 assert (home/'.local/share/color-schemes/Baker.colors').read_text().replace('=Baker\n','=Omarchy\n')==(theme/'qtengine.colors').read_text()
 with ZipFile(home/'.arduinoIDE/plugins/baker-theme.vsix') as z:
     assert json.loads(z.read('extension/themes/baker.json'))['colors']==editor['colors']
+    assert {i.date_time for i in z.infolist()}=={(1980,1,1,0,0,0)}
 assert json.loads((home/'.arduinoIDE/settings.json').read_text())=={'editor.fontSize':16,'workbench.colorTheme':'Baker'}
 PY
     if command -v code >/dev/null; then

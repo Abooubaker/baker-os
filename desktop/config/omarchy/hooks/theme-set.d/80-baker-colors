@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import tomllib
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 home = Path.home()
 cfg = home / '.config'
@@ -62,13 +62,19 @@ def arduino():
                                     path='./themes/baker.json')]})
     archive = BytesIO()
     with ZipFile(archive, 'w', ZIP_DEFLATED) as z:
-        z.writestr('extension/package.json',json.dumps(manifest))
-        z.writestr('extension/themes/baker.json',json.dumps(colors))
-        z.writestr('extension.vsixmanifest',f'''<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
+        def add(name, text):
+            # A fixed date keeps the archive identical when the theme is reapplied.
+            info = ZipInfo(name)
+            info.compress_type = ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            z.writestr(info, text)
+        add('extension/package.json',json.dumps(manifest))
+        add('extension/themes/baker.json',json.dumps(colors))
+        add('extension.vsixmanifest',f'''<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
 <Metadata><Identity Language="en-US" Id="baker-theme" Version="{version}" Publisher="baker"/><DisplayName>Baker</DisplayName><Description>Baker theme</Description><Categories>Themes</Categories></Metadata>
 <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation>
 <Dependencies/><Assets><Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/></Assets></PackageManifest>''')
-        z.writestr('[Content_Types].xml','''<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="json" ContentType="application/json"/><Default Extension="vsixmanifest" ContentType="text/xml"/></Types>''')
+        add('[Content_Types].xml','''<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="json" ContentType="application/json"/><Default Extension="vsixmanifest" ContentType="text/xml"/></Types>''')
     folder = home/'.arduinoIDE'
     save(folder/'plugins/baker-theme.vsix',archive.getvalue())
     settings(folder/'settings.json',{'workbench.colorTheme':'Baker'})

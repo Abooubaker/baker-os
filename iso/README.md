@@ -10,6 +10,17 @@ make iso
 make iso-test
 ```
 
+On CachyOS or another host without Omarchy, build and test in Docker instead:
+
+```sh
+docker build -t baker-build - < iso/Dockerfile
+docker run --rm --device /dev/kvm --group-add "$(stat -c %g /dev/kvm)" \
+  -v "$PWD":/src baker-build sh -c 'make iso && make iso-test'
+```
+
+The container user has UID 1000 and needs write access to the checkout.
+`make clean` also deletes the cached base image and the finished ISO.
+
 The build downloads the [Omarchy 4.6.3 image](https://iso.omarchy.org/omarchy-4.6.3-x86.iso)
 and checks its pinned SHA-256 and signing fingerprint. The locks record package
 URLs and SHA-256 values from the stable pacman databases. Keep the base and

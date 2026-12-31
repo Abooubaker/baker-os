@@ -123,7 +123,7 @@ linux-check: linux
 arch-package: linux-check
 	mkdir -p $(BUILD_DIR)/arch
 	cp linux/PKGBUILD linux/robotics.c linux/robotics.h linux/baker.c linux/baker-monitor.desktop linux/baker-os.svg LICENSE $(BUILD_DIR)/arch/
-	cd $(BUILD_DIR)/arch && makepkg --force --clean
+	cd $(BUILD_DIR)/arch && makepkg --nodeps --force --clean
 
 .PHONY: desktop-installer
 desktop-installer:
